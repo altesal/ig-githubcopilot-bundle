@@ -1,17 +1,25 @@
 import { createServer } from 'node:http'
+import { loadCredentials } from './credentials.ts'
 import { handleRequest } from './requestHandler.ts'
 
-const { IG_USER_ID, IG_ACCESS_TOKEN, IG_ACCOUNT, PORT = '3001' } = process.env
+const { PORT = '3001' } = process.env
 
-if (!IG_USER_ID || !IG_ACCESS_TOKEN || !IG_ACCOUNT) {
-  console.error('Define IG_USER_ID, IG_ACCESS_TOKEN and IG_ACCOUNT in .env (see .env.example)')
+let credentials
+try {
+  credentials = loadCredentials(process.env)
+} catch (error) {
+  console.error((error as Error).message)
   process.exit(1)
 }
 
-const credentials = { userId: IG_USER_ID, accessToken: IG_ACCESS_TOKEN, account: IG_ACCOUNT }
-
 createServer((request, response) => {
-  handleRequest(request, credentials).then(({ status, body }) => {
-    response.writeHead(status, { 'Content-Type': 'application/json' }).end(body === null ? undefined : JSON.stringify(body))
+  const webRequest = new Request(new URL(request.url ?? '/', 'http://localhost'), { method: request.method })
+
+  handleRequest(webRequest, credentials).then(async (webResponse) => {
+    const body = await webResponse.text()
+    response.writeHead(webResponse.status, {
+      'Content-Type': webResponse.headers.get('Content-Type') ?? 'application/json',
+    })
+    response.end(body)
   })
 }).listen(Number(PORT), () => console.log(`API listening on http://localhost:${PORT}`))

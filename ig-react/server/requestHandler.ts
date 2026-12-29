@@ -14,11 +14,11 @@ export function clearPostsCache() {
   pageCache.clear()
 }
 
-export async function handleRequest(request: { method?: string; url?: string }, credentials: Credentials) {
-  if (request.method !== 'GET' || !request.url) return { status: 404 as const, body: null }
-
-  const requestUrl = new URL(request.url, 'http://localhost')
-  if (requestUrl.pathname !== '/api/instagram/posts') return { status: 404 as const, body: null }
+export async function handleRequest(request: Request, credentials: Credentials): Promise<Response> {
+  const requestUrl = new URL(request.url)
+  if (request.method !== 'GET' || requestUrl.pathname !== '/api/instagram/posts') {
+    return new Response(null, { status: 404 })
+  }
 
   const after = requestUrl.searchParams.get('after') ?? undefined
   const limitParam = requestUrl.searchParams.get('limit')
@@ -27,16 +27,16 @@ export async function handleRequest(request: { method?: string; url?: string }, 
   const cacheKey = `${after ?? ''}:${limit ?? ''}`
   const cached = pageCache.get(cacheKey)
   if (cached && cached.expiresAt > Date.now()) {
-    return { status: 200 as const, body: cached.page }
+    return Response.json(cached.page)
   }
 
   try {
     const page = await getInstagramPosts({ ...credentials, after, limit })
     pageCache.set(cacheKey, { expiresAt: Date.now() + CACHE_TTL_MS, page })
-    return { status: 200 as const, body: page }
+    return Response.json(page)
   } catch (error) {
     console.error('Failed to fetch Instagram posts:', error)
     const message = error instanceof Error ? error.message : 'Unknown error'
-    return { status: 502 as const, body: { message } }
+    return Response.json({ message }, { status: 502 })
   }
 }
