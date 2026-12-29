@@ -82,7 +82,7 @@ function App() {
 
   return (
     <main>
-      <h1>Posts de Instagram</h1>
+      <h1>Posts de Instagram - BUNDLE</h1>
       {isLoading && <p role="status">Cargando publicaciones...</p>}
       {failure && <p role="alert">No se pudieron cargar las publicaciones: {failure}</p>}
       <ul>

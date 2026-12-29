@@ -2,7 +2,7 @@ import { createServer } from 'node:http'
 import { loadCredentials } from './credentials.ts'
 import { handleRequest } from './requestHandler.ts'
 
-const { PORT = '3001' } = process.env
+const { PORT = '3002' } = process.env
 
 let credentials
 try {
