@@ -1,10 +1,12 @@
 const GRAPH_API_URL = 'https://graph.facebook.com/v21.0'
-const MAX_POSTS = 12
+const DEFAULT_LIMIT = 12
 
 interface Credentials {
   userId: string
   accessToken: string
   account: string
+  after?: string
+  limit?: number
 }
 
 interface Post {
@@ -13,9 +15,17 @@ interface Post {
   timestamp: string
 }
 
+interface PostsPage {
+  posts: Post[]
+  nextCursor?: string
+}
+
 interface BusinessDiscoveryResponse {
   business_discovery: {
-    media: { data: { id: string; caption?: string; timestamp: string }[] }
+    media: {
+      data: { id: string; caption?: string; timestamp: string }[]
+      paging?: { cursors?: { after?: string } }
+    }
   }
 }
 
@@ -41,21 +51,25 @@ async function fetchFromInstagram(url: URL) {
   }
 }
 
-export async function getInstagramPosts({ userId, accessToken, account }: Credentials): Promise<Post[]> {
+export async function getInstagramPosts({
+  userId,
+  accessToken,
+  account,
+  after,
+  limit = DEFAULT_LIMIT,
+}: Credentials): Promise<PostsPage> {
   const url = new URL(`${GRAPH_API_URL}/${userId}`)
-  url.searchParams.set(
-    'fields',
-    `business_discovery.username(${account}){media.limit(${MAX_POSTS}){id,caption,timestamp}}`,
-  )
+  const mediaFields = `media.limit(${limit})${after ? `.after(${after})` : ''}{id,caption,timestamp}`
+  url.searchParams.set('fields', `business_discovery.username(${account}){${mediaFields}}`)
   url.searchParams.set('access_token', accessToken)
 
   const response = await fetchFromInstagram(url)
   if (!response.ok) throw new Error(await describeRejection(response))
 
   const body = (await response.json()) as BusinessDiscoveryResponse
-  return body.business_discovery.media.data.map(({ id, caption = '', timestamp }) => ({
-    id,
-    caption,
-    timestamp,
-  }))
+  const { data, paging } = body.business_discovery.media
+  return {
+    posts: data.map(({ id, caption = '', timestamp }) => ({ id, caption, timestamp })),
+    nextCursor: paging?.cursors?.after,
+  }
 }

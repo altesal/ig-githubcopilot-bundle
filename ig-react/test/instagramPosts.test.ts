@@ -24,9 +24,9 @@ it('returns id, caption and timestamp of the posts of the requested account', as
   )
   vi.stubGlobal('fetch', fetchMock)
 
-  const posts = await getInstagramPosts(credentials)
+  const page = await getInstagramPosts(credentials)
 
-  expect(posts).toEqual([
+  expect(page.posts).toEqual([
     { id: '1', caption: 'Hola', timestamp: '2024-03-05T12:00:00+0000' },
     { id: '2', caption: '', timestamp: '2024-03-04T12:00:00+0000' },
   ])
@@ -34,6 +34,48 @@ it('returns id, caption and timestamp of the posts of the requested account', as
   expect(requestedUrl.pathname).toContain('/123')
   expect(requestedUrl.searchParams.get('fields')).toContain('business_discovery.username(some_account)')
   expect(requestedUrl.searchParams.get('access_token')).toBe('secret-token')
+})
+
+it('requests a single page using the given limit and cursor, and returns the cursor of the next page', async () => {
+  const fetchMock = vi.fn<typeof fetch>(() =>
+    Promise.resolve(
+      Response.json({
+        business_discovery: {
+          media: {
+            data: [{ id: '1', caption: 'Hola', timestamp: '2024-03-05T12:00:00+0000' }],
+            paging: { cursors: { after: 'NEXT_CURSOR' } },
+          },
+        },
+      }),
+    ),
+  )
+  vi.stubGlobal('fetch', fetchMock)
+
+  const page = await getInstagramPosts({ ...credentials, after: 'CURRENT_CURSOR', limit: 5 })
+
+  expect(page.posts).toEqual([{ id: '1', caption: 'Hola', timestamp: '2024-03-05T12:00:00+0000' }])
+  expect(page.nextCursor).toBe('NEXT_CURSOR')
+  expect(fetchMock).toHaveBeenCalledTimes(1)
+  const fields = new URL(String(fetchMock.mock.calls[0]?.[0])).searchParams.get('fields')
+  expect(fields).toContain('media.limit(5)')
+  expect(fields).toContain('.after(CURRENT_CURSOR)')
+})
+
+it('has no next cursor when Instagram reports no more pages', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(() =>
+      Promise.resolve(
+        Response.json({
+          business_discovery: { media: { data: [], paging: {} } },
+        }),
+      ),
+    ),
+  )
+
+  const page = await getInstagramPosts(credentials)
+
+  expect(page.nextCursor).toBeUndefined()
 })
 
   it('fails with the reason given by Instagram, without leaking the access token', async () => {
